@@ -1,10 +1,10 @@
 - name: Report that Omada backup configuration is skipped in check mode
   ansible.builtin.debug:
     msg: Omada's automatic backup schedule is not queried or changed in check mode.
-  when: ansible_check_mode
+  when: omada_backup_enabled | bool and ansible_check_mode
 
 - name: Configure Omada automatic backup schedule through OpenAPI
-  when: not ansible_check_mode
+  when: omada_backup_enabled | bool and not ansible_check_mode
   block:
     - name: Require Omada OpenAPI client credentials
       ansible.builtin.assert:
@@ -12,9 +12,10 @@
           - omada_backup_api_client_id | length > 0
           - omada_backup_api_client_secret | length > 0
         fail_msg: >-
-          Automatic backup management is enabled by default and requires OpenAPI client credentials.
+          Automatic backup management is enabled, but OpenAPI client credentials are missing.
           Create a client-credentials app with Global Other Setting Modify permission and set
-          omada_backup_api_client_id and omada_backup_api_client_secret.
+          omada_backup_api_client_id and omada_backup_api_client_secret, or set
+          omada_backup_enabled: false to leave the schedule unmanaged.
 
     - name: Discover the Omada controller ID
       ansible.builtin.uri:
@@ -61,17 +62,39 @@
       failed_when: false
       no_log: true
 
+    - name: Extract safe Omada token response diagnostics
+      ansible.builtin.set_fact:
+        omada_backup_token_http_status: "{{ omada_backup_token_response.status | default(0) | int }}"
+        omada_backup_token_api_error_code: >-
+          {{ omada_backup_token_response.json.errorCode
+             if omada_backup_token_response.json is defined
+             and omada_backup_token_response.json is mapping
+             and omada_backup_token_response.json.errorCode is defined
+             and omada_backup_token_response.json.errorCode | string is match('^-?[0-9]+$')
+             else 'unavailable' }}
+
     - name: Validate the Omada OpenAPI access token response
       ansible.builtin.assert:
         that:
           - not (omada_backup_token_response.failed | default(false))
-          - omada_backup_token_response.status | default(0) | int == 200
-          - omada_backup_token_response.json.errorCode | default(-1) | int == 0
-          - omada_backup_token_response.json.result.accessToken is defined
-          - omada_backup_token_response.json.result.accessToken | string | length > 0
+          - omada_backup_token_http_status | int == 200
+          - omada_backup_token_response.json is defined
+          - omada_backup_token_response.json is mapping
+          - omada_backup_token_api_error_code | string == '0'
+          - (omada_backup_token_response.json | default({})).get('result', {}) is mapping
+          - ((omada_backup_token_response.json | default({})).get('result', {})).get('accessToken', '') | string | length > 0
         fail_msg: >-
-          Omada OpenAPI authentication failed. Check the client credentials, controller ID,
-          and application permissions.
+          Omada OpenAPI token request failed (HTTP status {{ omada_backup_token_http_status }},
+          API errorCode {{ omada_backup_token_api_error_code }}).
+          {% if omada_backup_token_api_error_code | string == '-44106' %}
+          The controller reports that the Client ID or Client Secret is invalid. Verify that the
+          ID and secret belong to the same active Client Credentials app, that its credential has
+          not expired or been deleted, and that the controller ID belongs to this controller.
+          {% else %}
+          Verify the Client Credentials app ID and secret, credential validity, controller ID,
+          and interface access address. If token acquisition succeeds but the schedule request
+          fails, check that the app has Global Other Setting Modify permission.
+          {% endif %}
 
     - name: Read the current Omada backup schedule
       ansible.builtin.uri:
@@ -94,31 +117,110 @@
           - omada_backup_schedule_response.json.errorCode | default(-1) | int == 0
           - omada_backup_schedule_response.json.result is mapping
           - omada_backup_schedule_response.json.result.enable is defined
+          - omada_backup_schedule_response.json.result.occurrence is defined
+          - omada_backup_schedule_response.json.result.occurrence is mapping
+          - omada_backup_schedule_response.json.result.occurrence.timingType is defined
+          - omada_backup_schedule_response.json.result.occurrence.hour is defined
+          - omada_backup_schedule_response.json.result.occurrence.minute is defined
+          - omada_backup_schedule_response.json.result.occurrence.timingType | string is match('^[0-9]+$')
+          - omada_backup_schedule_response.json.result.occurrence.hour | string is match('^[0-9]+$')
+          - omada_backup_schedule_response.json.result.occurrence.minute | string is match('^[0-9]+$')
         fail_msg: >-
           Could not read Omada's backup schedule. Check that this controller release supports the
-          backup-schedule OpenAPI endpoint and that the app has Global Other Setting Modify permission.
+          backup-schedule OpenAPI endpoint, returns a valid occurrence object, and that the app has
+          Global Other Setting Modify permission.
 
-    - name: Enable or disable Omada automatic backups while preserving the schedule
+    - name: Prepare the daily 05:00 Omada backup occurrence
+      ansible.builtin.set_fact:
+        omada_backup_desired_occurrence:
+          timingType: 1
+          hour: 5
+          minute: 0
+          dayOfWeek: 0
+          dayOfMonth: 1
+          monthOfYear: 1
+
+    - name: Prepare the daily 05:00 Omada backup schedule
+      ansible.builtin.set_fact:
+        omada_backup_desired_schedule: >-
+          {{ (omada_backup_schedule_response.json.result
+              | dict2items
+              | selectattr('key', 'in', [
+                  'dataSheets', 'maxNumberOfFile',
+                  'retainAuthRecord', 'retainFirmwareLog', 'retainSetting', 'retainUser',
+                  'retention', 'savingPath'
+                ])
+             | items2dict)
+             | combine({
+                 'enable': omada_backup_enabled | bool,
+                 'occurrence': omada_backup_desired_occurrence,
+                 'storageType': 2
+               }) }}
+      no_log: true
+
+    - name: Configure Omada automatic backups while preserving other schedule settings
       ansible.builtin.uri:
         url: "{{ omada_backup_api_base_url | regex_replace('/+$', '') }}/openapi/v1/{{ omada_backup_resolved_controller_id }}/backupschedule/task"
         method: POST
         headers:
           Authorization: "AccessToken={{ omada_backup_token_response.json.result.accessToken }}"
         body_format: json
-        body: "{{ omada_backup_schedule_response.json.result | combine({'enable': omada_backup_enabled | bool}) }}"
+        body: "{{ omada_backup_desired_schedule }}"
         validate_certs: false
         status_code: 200
         return_content: true
       register: omada_backup_schedule_update
       failed_when: false
       no_log: true
-      when: (omada_backup_schedule_response.json.result.enable | bool) != (omada_backup_enabled | bool)
+      when: >-
+        (omada_backup_schedule_response.json.result.enable | bool) != (omada_backup_enabled | bool)
+        or (omada_backup_schedule_response.json.result.occurrence.timingType | int) != 1
+        or (omada_backup_schedule_response.json.result.occurrence.hour | int) != 5
+        or (omada_backup_schedule_response.json.result.occurrence.minute | int) != 0
+        or (omada_backup_schedule_response.json.result.storageType | default(-1) | int) != 2
+
+    - name: Extract safe Omada backup update diagnostics
+      ansible.builtin.set_fact:
+        omada_backup_schedule_update_http_status: "{{ omada_backup_schedule_update.status | default(0) | int }}"
+        omada_backup_schedule_update_api_error_code: >-
+          {{ omada_backup_schedule_update.json.errorCode
+             if omada_backup_schedule_update.json is defined
+             and omada_backup_schedule_update.json is mapping
+             and omada_backup_schedule_update.json.errorCode is defined
+             and omada_backup_schedule_update.json.errorCode | string is match('^-?[0-9]+$')
+             else 'unavailable' }}
+      when: >-
+        (omada_backup_schedule_response.json.result.enable | bool) != (omada_backup_enabled | bool)
+        or (omada_backup_schedule_response.json.result.occurrence.timingType | int) != 1
+        or (omada_backup_schedule_response.json.result.occurrence.hour | int) != 5
+        or (omada_backup_schedule_response.json.result.occurrence.minute | int) != 0
 
     - name: Validate the Omada backup schedule update
       ansible.builtin.assert:
         that:
           - not (omada_backup_schedule_update.failed | default(false))
-          - omada_backup_schedule_update.status | default(0) | int == 200
-          - omada_backup_schedule_update.json.errorCode | default(-1) | int == 0
-        fail_msg: Omada rejected the automatic backup schedule change.
-      when: (omada_backup_schedule_response.json.result.enable | bool) != (omada_backup_enabled | bool)
+          - omada_backup_schedule_update_http_status | int == 200
+          - omada_backup_schedule_update_api_error_code | string == '0'
+        fail_msg: >-
+          Omada rejected the automatic backup schedule change (HTTP status
+          {{ omada_backup_schedule_update_http_status }}, API errorCode
+          {{ omada_backup_schedule_update_api_error_code }}).
+          {% if omada_backup_schedule_update_api_error_code | string == '-1001' %}
+          {% set safe_api_message = omada_backup_schedule_update.json.msg | default('') %}
+          {% if safe_api_message is search('^Parameter \\[(enable|occurrence|timingType|hour|minute|dayOfWeek|dayOfMonth|monthOfYear|maxNumberOfFile|retention|savingPath|availablePaths|fileServerConfig|storageType|dataSheets|retainSetting|retainUser|retainAuthRecord|retainFirmwareLog)\\] could not be null\\.?$') %}
+          The controller reports that schedule parameter {{ safe_api_message | regex_replace('^Parameter \\[([^]]+)\\] could not be null\\.?$', '\\1') }} is missing.
+          {% else %}
+          The controller reports invalid request parameters. Verify this release accepts the returned
+          backup settings and the selected local-disk storage.
+          {% endif %}
+          {% elif omada_backup_schedule_update_api_error_code | string == '-30028' %}
+          The controller reports that another operation is in progress; wait for it to finish and retry.
+          {% else %}
+          Verify that the requested schedule is supported by this controller release and consult the
+          controller's API documentation for the reported error.
+          {% endif %}
+      when: >-
+        (omada_backup_schedule_response.json.result.enable | bool) != (omada_backup_enabled | bool)
+        or (omada_backup_schedule_response.json.result.occurrence.timingType | int) != 1
+        or (omada_backup_schedule_response.json.result.occurrence.hour | int) != 5
+        or (omada_backup_schedule_response.json.result.occurrence.minute | int) != 0

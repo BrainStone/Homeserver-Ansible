@@ -27,12 +27,25 @@ backup. It refuses to switch an existing internal Omada database to the external
 the data first; setting `omada_allow_database_switch: true` explicitly acknowledges that the role will connect to the
 configured external database without performing that migration.
 
-Automatic controller backups are enabled by default with `omada_backup_enabled: true`, using the backup-schedule OpenAPI
-endpoints documented for the pinned Omada 6.3.0.112 release. After Omada is initialized, configure a Client Credentials
-OpenAPI app with the `Global Other Setting Modify` permission, then provide its ID and secret through
-`omada_backup_api_client_id` and `omada_backup_api_client_secret` (store the secret in Ansible Vault). The role
-discovers the controller ID locally unless `omada_backup_api_controller_id` is set, and toggles only the enabled state
-so the controller's existing frequency, storage, retention, and content settings are preserved. Set
-`omada_backup_enabled: false` to disable the schedule. The role does not create an OpenAPI app or choose
-schedule/storage settings, so configure those in Omada first. Check mode skips OpenAPI calls and reports that the
-schedule was not inspected or changed.
+Automatic controller backup management is opt-in and defaults to `omada_backup_enabled: false`. When disabled, the role
+does not query or change the controller's schedule; an already-enabled schedule remains untouched. To manage it, set
+`omada_backup_enabled: true`. This uses the backup-schedule OpenAPI endpoints documented for the pinned Omada 6.3.0.112
+release and requires a Client Credentials OpenAPI app with the `Global Other Setting Modify` permission. Provide the app
+ID and secret through `omada_backup_api_client_id` and `omada_backup_api_client_secret` (store the secret in Ansible
+Vault). The role discovers the controller ID locally unless `omada_backup_api_controller_id` is set, enables backups, and
+sets the schedule to daily at 05:00 and selects local-disk storage (`storageType: 2`). The update sends all six documented
+occurrence fields with valid in-range values for inactive weekday/month fields, while preserving the configured backup
+path, file count, retention, and content settings. The API schema does not specify timezone semantics; verify the
+controller's timezone and confirm the resulting run time.
+The role does not create an OpenAPI app or choose the local backup path, so configure the destination path in Omada
+first. If enabled without credentials, a normal run fails with a clear message; check mode skips OpenAPI calls and
+reports that the schedule was not inspected or changed.
+Token failures report only the HTTP status and a validated numeric API error code; the response body and token are never
+printed. Error code `-44106` means the controller rejected the Client ID or
+Client Secret, so verify they belong to the same active Client Credentials app and that its credential has not expired
+or been deleted. TP-Link describes `-44106` as an invalid Client ID or Client Secret in its
+[community forum](https://community.tp-link.com/en/business/forum/topic/655788); its
+[Open API guide](https://www.tp-link.com/ae/support/faq/5416) notes that expired or deleted credentials become invalid.
+Schedule update failures report only the HTTP status and a validated numeric API error code. Error `-1001` is reported as
+invalid request parameters, not assumed to be a permissions failure; `-30028` means another controller operation, such
+as a backup or copy operation, is in progress, so wait for it to finish and retry.

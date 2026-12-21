@@ -11,7 +11,7 @@ omada_mongodb_uri_host: "{{ '[' ~ omada_mongodb_host ~ ']' if ':' in omada_mongo
 omada_mongodb_uri: "mongodb://{{ omada_mongodb_uri_host }}:{{ omada_mongodb_bind_port }}/omada"
 omada_allow_database_switch: false
 omada_confirm_upgrade_backup: false
-omada_backup_enabled: true
+omada_backup_enabled: "{{ omada_backup_api_client_id != '' and omada_backup_api_client_secret != '' }}"
 omada_backup_api_base_url: "https://127.0.0.1:8043"
 omada_backup_api_controller_id: ""
 omada_backup_api_client_id: ""
