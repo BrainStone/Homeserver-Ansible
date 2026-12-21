@@ -1,0 +1,41 @@
+- name: Ensure MongoDB is installed on a supported distribution
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] in ['Debian', 'Ubuntu']
+    fail_msg: MongoDB is supported by this role on Debian and Ubuntu only.
+
+- name: Add MongoDB APT repository
+  ansible.builtin.deb822_repository:
+    name: "mongodb-org-{{ mongodb_version | replace('.', '-') }}"
+    types:
+      - deb
+    uris:
+      - "https://repo.mongodb.org/apt/{{ ansible_facts['distribution'] | lower }}"
+    suites:
+      - "{{ 'bookworm' if ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_release'] == 'trixie' and mongodb_version == '8.0' else ansible_facts['distribution_release'] }}/mongodb-org/{{ mongodb_version }}"
+    components:
+      - main
+    signed_by: "https://www.mongodb.org/static/pgp/server-{{ mongodb_version }}.asc"
+  check_mode: false
+
+- name: Install MongoDB Community Server
+  ansible.builtin.apt:
+    name: mongodb-org
+    state: latest
+    update_cache: true
+
+- name: Configure MongoDB
+  ansible.builtin.template:
+    src: mongod.conf.j2
+    dest: /etc/mongod.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart mongod
+
+- name: Ensure MongoDB is enabled and started
+  ansible.builtin.systemd:
+    name: mongod.service
+    enabled: true
+    state: started
+  ignore_errors: yes
