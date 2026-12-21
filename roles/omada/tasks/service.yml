@@ -1,0 +1,13 @@
+- name: Ensure Omada is started
+  ansible.builtin.systemd_service:
+    name: tpeap
+    state: started
+  when: omada_controller_binary.stat.exists
+
+- name: Wait for the Omada management interface
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 8043
+    state: started
+    timeout: 300
+  when: omada_controller_binary.stat.exists and not ansible_check_mode

@@ -1,0 +1,18 @@
+omada_version: "6.3.0.112"
+omada_package_url: "https://static.tp-link.com/upload/software/2026/202611/20261125/Omada_Network_Application_v6.3.0.112_linux_x64_20261111091128.deb"
+omada_package_checksum: "sha256:34add53e734dbe4a27c568d8f98e005ca294b88844707d0963f0fda2c3ad0bf9"
+omada_package_path: "/var/cache/omada/omada_{{ omada_version }}.deb"
+omada_java_package: "{{ 'default-jre-headless' if ansible_facts['distribution'] == 'Debian' and ansible_facts['distribution_release'] == 'trixie' else 'openjdk-17-jre-headless' }}"
+omada_mongodb_defaults: "{{ lookup('ansible.builtin.file', role_path | dirname ~ '/mongodb/defaults/main.yml') | from_yaml }}"
+omada_mongodb_bind_ip: "{{ mongodb_bind_ip | default(omada_mongodb_defaults.mongodb_bind_ip) }}"
+omada_mongodb_bind_port: "{{ mongodb_bind_port | default(omada_mongodb_defaults.mongodb_bind_port) }}"
+omada_mongodb_host: "{{ {'0.0.0.0': '127.0.0.1', '::': '::1'}.get(omada_mongodb_bind_ip, omada_mongodb_bind_ip) }}"
+omada_mongodb_uri_host: "{{ '[' ~ omada_mongodb_host ~ ']' if ':' in omada_mongodb_host else omada_mongodb_host }}"
+omada_mongodb_uri: "mongodb://{{ omada_mongodb_uri_host }}:{{ omada_mongodb_bind_port }}/omada"
+omada_allow_database_switch: false
+omada_confirm_upgrade_backup: false
+omada_backup_enabled: true
+omada_backup_api_base_url: "https://127.0.0.1:8043"
+omada_backup_api_controller_id: ""
+omada_backup_api_client_id: ""
+omada_backup_api_client_secret: ""

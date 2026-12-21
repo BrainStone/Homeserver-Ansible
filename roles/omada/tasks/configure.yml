@@ -1,0 +1,35 @@
+- name: Stop Omada before changing its MongoDB settings
+  ansible.builtin.systemd_service:
+    name: tpeap
+    state: stopped
+  when:
+    - omada_controller_binary.stat.exists
+    - not ansible_check_mode
+    - omada_install_result.changed | default(false) or not (omada_existing_database_matches | default(false) | bool)
+
+- name: Configure Omada to use the managed MongoDB service
+  ansible.builtin.lineinfile:
+    path: /opt/tplink/EAPController/properties/omada.properties
+    regexp: '^\s*mongo\.external\s*='
+    line: 'mongo.external=true'
+    create: true
+    owner: omada
+    group: omada
+    mode: '0640'
+  notify: Restart Omada Controller
+  when: omada_controller_binary.stat.exists
+
+- name: Configure Omada MongoDB connection URI
+  ansible.builtin.lineinfile:
+    path: /opt/tplink/EAPController/properties/omada.properties
+    regexp: '^\s*eap\.mongod\.uri\s*='
+    line: "eap.mongod.uri={{ omada_mongodb_uri }}"
+    create: true
+    owner: omada
+    group: omada
+    mode: '0640'
+  notify: Restart Omada Controller
+  when: omada_controller_binary.stat.exists
+
+- name: Apply Omada MongoDB configuration before startup
+  ansible.builtin.meta: flush_handlers

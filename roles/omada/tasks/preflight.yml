@@ -1,0 +1,51 @@
+- name: Ensure Omada is supported on this host
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] in ['Debian', 'Ubuntu']
+      - ansible_facts['architecture'] == 'x86_64'
+    fail_msg: Omada is supported by this role on x86_64 Debian and Ubuntu hosts only.
+
+- name: Gather installed package versions
+  ansible.builtin.package_facts:
+    manager: apt
+
+- name: Require backup confirmation before changing the Omada package version
+  ansible.builtin.assert:
+    that:
+      - "'omadac' not in ansible_facts['packages'] or ansible_facts['packages']['omadac'][0]['version'] == omada_version or (omada_confirm_upgrade_backup | bool)"
+    fail_msg: >-
+      An Omada version change is pending. Back up the controller and set
+      omada_confirm_upgrade_backup: true before allowing the package upgrade.
+
+- name: Check for an existing Omada database
+  ansible.builtin.stat:
+    path: /opt/tplink/EAPController/data/db
+  register: omada_database_directory
+
+- name: Check for existing Omada MongoDB settings
+  ansible.builtin.stat:
+    path: /opt/tplink/EAPController/properties/omada.properties
+  register: omada_properties_file
+
+- name: Read existing Omada MongoDB settings
+  ansible.builtin.slurp:
+    src: /opt/tplink/EAPController/properties/omada.properties
+  register: omada_existing_properties
+  when: omada_properties_file.stat.exists
+
+- name: Check whether existing Omada data already uses the configured MongoDB
+  ansible.builtin.set_fact:
+    omada_existing_database_matches: >-
+      {{
+        'mongo.external=true' in (omada_existing_properties.content | b64decode)
+        and ('eap.mongod.uri=' ~ omada_mongodb_uri) in (omada_existing_properties.content | b64decode)
+      }}
+  when: omada_properties_file.stat.exists
+
+- name: Require an explicit decision before switching an existing database
+  ansible.builtin.assert:
+    that:
+      - not omada_database_directory.stat.exists or (omada_allow_database_switch | bool) or (omada_existing_database_matches | default(false) | bool)
+    fail_msg: >-
+      Existing Omada database data is present and is not already configured for {{ omada_mongodb_uri }}.
+      Back up and migrate the database first, or explicitly set omada_allow_database_switch: true to acknowledge the switch.

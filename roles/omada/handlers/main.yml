@@ -1,0 +1,4 @@
+- name: Restart Omada Controller
+  ansible.builtin.systemd:
+    name: tpeap.service
+    state: restarted

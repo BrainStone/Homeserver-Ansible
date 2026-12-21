@@ -31,3 +31,4 @@
     - { name: rsyslog_via_telegraf, tags: [ rsyslog, telegraf ] }
     - { name: fileshare, tags: [ fileshare, samba ] }
     - { name: mongodb, tags: [ mongodb, database, omada ] }
+    - { name: omada, tags: [ omada ] }

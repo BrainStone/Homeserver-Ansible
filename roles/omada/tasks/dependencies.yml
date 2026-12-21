@@ -1,0 +1,28 @@
+- name: Install Omada prerequisites
+  ansible.builtin.apt:
+    name:
+      - "{{ omada_java_package }}"
+      - jsvc
+      - curl
+      - net-tools
+      - debconf-utils
+      - procps
+    state: present
+    update_cache: true
+
+- name: Ensure the managed MongoDB service is running
+  ansible.builtin.systemd_service:
+    name: mongod.service
+    state: started
+  when: not ansible_check_mode
+
+- name: Apply pending MongoDB configuration changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for MongoDB to accept local connections
+  ansible.builtin.wait_for:
+    host: "{{ omada_mongodb_host }}"
+    port: "{{ omada_mongodb_bind_port }}"
+    state: started
+    timeout: 60
+  when: not ansible_check_mode

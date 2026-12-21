@@ -1,0 +1,124 @@
+- name: Report that Omada backup configuration is skipped in check mode
+  ansible.builtin.debug:
+    msg: Omada's automatic backup schedule is not queried or changed in check mode.
+  when: ansible_check_mode
+
+- name: Configure Omada automatic backup schedule through OpenAPI
+  when: not ansible_check_mode
+  block:
+    - name: Require Omada OpenAPI client credentials
+      ansible.builtin.assert:
+        that:
+          - omada_backup_api_client_id | length > 0
+          - omada_backup_api_client_secret | length > 0
+        fail_msg: >-
+          Automatic backup management is enabled by default and requires OpenAPI client credentials.
+          Create a client-credentials app with Global Other Setting Modify permission and set
+          omada_backup_api_client_id and omada_backup_api_client_secret.
+
+    - name: Discover the Omada controller ID
+      ansible.builtin.uri:
+        url: "{{ omada_backup_api_base_url | regex_replace('/+$', '') }}/api/info"
+        method: GET
+        validate_certs: false
+        status_code: 200
+        return_content: true
+      register: omada_backup_controller_info
+      failed_when: false
+      when: omada_backup_api_controller_id | length == 0
+
+    - name: Validate the discovered Omada controller ID
+      ansible.builtin.assert:
+        that:
+          - not (omada_backup_controller_info.failed | default(false))
+          - omada_backup_controller_info.status | default(0) | int == 200
+          - omada_backup_controller_info.json.errorCode | default(-1) | int == 0
+          - omada_backup_controller_info.json.result is defined
+          - omada_backup_controller_info.json.result.omadacId is defined
+          - omada_backup_controller_info.json.result.omadacId | string | length > 0
+        fail_msg: >-
+          Could not discover the Omada controller ID from its local API. Complete initial setup or
+          set omada_backup_api_controller_id explicitly.
+      when: omada_backup_api_controller_id | length == 0
+
+    - name: Store the Omada controller ID
+      ansible.builtin.set_fact:
+        omada_backup_resolved_controller_id: "{{ omada_backup_api_controller_id if omada_backup_api_controller_id | length > 0 else omada_backup_controller_info.json.result.omadacId }}"
+
+    - name: Request an Omada OpenAPI access token
+      ansible.builtin.uri:
+        url: "{{ omada_backup_api_base_url | regex_replace('/+$', '') }}/openapi/authorize/token?grant_type=client_credentials"
+        method: POST
+        body_format: json
+        body:
+          omadacId: "{{ omada_backup_resolved_controller_id }}"
+          client_id: "{{ omada_backup_api_client_id }}"
+          client_secret: "{{ omada_backup_api_client_secret }}"
+        validate_certs: false
+        status_code: 200
+        return_content: true
+      register: omada_backup_token_response
+      failed_when: false
+      no_log: true
+
+    - name: Validate the Omada OpenAPI access token response
+      ansible.builtin.assert:
+        that:
+          - not (omada_backup_token_response.failed | default(false))
+          - omada_backup_token_response.status | default(0) | int == 200
+          - omada_backup_token_response.json.errorCode | default(-1) | int == 0
+          - omada_backup_token_response.json.result.accessToken is defined
+          - omada_backup_token_response.json.result.accessToken | string | length > 0
+        fail_msg: >-
+          Omada OpenAPI authentication failed. Check the client credentials, controller ID,
+          and application permissions.
+
+    - name: Read the current Omada backup schedule
+      ansible.builtin.uri:
+        url: "{{ omada_backup_api_base_url | regex_replace('/+$', '') }}/openapi/v1/{{ omada_backup_resolved_controller_id }}/backupschedule/task"
+        method: GET
+        headers:
+          Authorization: "AccessToken={{ omada_backup_token_response.json.result.accessToken }}"
+        validate_certs: false
+        status_code: 200
+        return_content: true
+      register: omada_backup_schedule_response
+      failed_when: false
+      no_log: true
+
+    - name: Validate the Omada backup schedule response
+      ansible.builtin.assert:
+        that:
+          - not (omada_backup_schedule_response.failed | default(false))
+          - omada_backup_schedule_response.status | default(0) | int == 200
+          - omada_backup_schedule_response.json.errorCode | default(-1) | int == 0
+          - omada_backup_schedule_response.json.result is mapping
+          - omada_backup_schedule_response.json.result.enable is defined
+        fail_msg: >-
+          Could not read Omada's backup schedule. Check that this controller release supports the
+          backup-schedule OpenAPI endpoint and that the app has Global Other Setting Modify permission.
+
+    - name: Enable or disable Omada automatic backups while preserving the schedule
+      ansible.builtin.uri:
+        url: "{{ omada_backup_api_base_url | regex_replace('/+$', '') }}/openapi/v1/{{ omada_backup_resolved_controller_id }}/backupschedule/task"
+        method: POST
+        headers:
+          Authorization: "AccessToken={{ omada_backup_token_response.json.result.accessToken }}"
+        body_format: json
+        body: "{{ omada_backup_schedule_response.json.result | combine({'enable': omada_backup_enabled | bool}) }}"
+        validate_certs: false
+        status_code: 200
+        return_content: true
+      register: omada_backup_schedule_update
+      failed_when: false
+      no_log: true
+      when: (omada_backup_schedule_response.json.result.enable | bool) != (omada_backup_enabled | bool)
+
+    - name: Validate the Omada backup schedule update
+      ansible.builtin.assert:
+        that:
+          - not (omada_backup_schedule_update.failed | default(false))
+          - omada_backup_schedule_update.status | default(0) | int == 200
+          - omada_backup_schedule_update.json.errorCode | default(-1) | int == 0
+        fail_msg: Omada rejected the automatic backup schedule change.
+      when: (omada_backup_schedule_response.json.result.enable | bool) != (omada_backup_enabled | bool)

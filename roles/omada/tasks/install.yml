@@ -1,0 +1,59 @@
+- name: Create Omada package cache directory
+  ansible.builtin.file:
+    path: "{{ omada_package_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  check_mode: false
+
+- name: Prevent the package installer from starting Omada before configuration
+  ansible.builtin.debconf:
+    name: omadac
+    question: omadac/init-cluster-mode
+    value: 'true'
+    vtype: boolean
+  when: not ansible_check_mode
+
+- name: Avoid importing an old package-local database during installation
+  ansible.builtin.debconf:
+    name: omadac
+    question: tpeap/import_db
+    value: 'false'
+    vtype: boolean
+  when: not ansible_check_mode
+
+- name: Continue package upgrades after the required backup confirmation
+  ansible.builtin.debconf:
+    name: omadac
+    question: tpeap/backup_check
+    value: 'true'
+    vtype: boolean
+  when: not ansible_check_mode
+
+- name: Download Omada Network Application
+  ansible.builtin.get_url:
+    url: "{{ omada_package_url }}"
+    checksum: "{{ omada_package_checksum }}"
+    dest: "{{ omada_package_path }}"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Check whether the Omada package is available locally
+  ansible.builtin.stat:
+    path: "{{ omada_package_path }}"
+  register: omada_package_file
+
+- name: Install Omada Network Application
+  ansible.builtin.apt:
+    deb: "{{ omada_package_path }}"
+    state: present
+    update_cache: true
+  when: not ansible_check_mode or omada_package_file.stat.exists
+  register: omada_install_result
+
+- name: Check whether Omada is installed
+  ansible.builtin.stat:
+    path: /usr/bin/tpeap
+  register: omada_controller_binary

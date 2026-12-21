@@ -1,0 +1,17 @@
+- name: Run Omada preflight checks
+  ansible.builtin.import_tasks: preflight.yml
+
+- name: Ensure Omada dependencies and MongoDB are ready
+  ansible.builtin.import_tasks: dependencies.yml
+
+- name: Install Omada Network Application
+  ansible.builtin.import_tasks: install.yml
+
+- name: Configure Omada MongoDB connection
+  ansible.builtin.import_tasks: configure.yml
+
+- name: Manage Omada service
+  ansible.builtin.import_tasks: service.yml
+
+- name: Configure Omada automatic backups
+  ansible.builtin.import_tasks: backup_schedule.yml

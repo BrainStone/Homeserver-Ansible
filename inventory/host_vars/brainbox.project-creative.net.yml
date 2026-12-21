@@ -76,6 +76,11 @@ nginx_reverse_proxies:
     host: "{{ pihole_ftl_listen_host }}"
     port: "{{ pihole_ftl_listen_port }}"
     secure: true
+  omada.brainbox.project-creative.net:
+    proto: https
+    host: 127.0.0.1
+    port: 8043
+    secure: true
 
 vouch_homeassistant_url: "https://home-assistant.brainbox.project-creative.net"
 
