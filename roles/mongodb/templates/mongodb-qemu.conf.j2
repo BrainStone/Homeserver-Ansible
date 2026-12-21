@@ -1,0 +1,4 @@
+{{ ansible_managed }}
+[Service]
+ExecStart=
+ExecStart=/usr/bin/qemu-x86_64 -cpu {{ mongodb_qemu_cpu_model }} /usr/bin/mongod --config /etc/mongod.conf

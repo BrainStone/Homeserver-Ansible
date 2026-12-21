@@ -4,6 +4,29 @@
       - ansible_facts['distribution'] in ['Debian', 'Ubuntu']
     fail_msg: MongoDB is supported by this role on Debian and Ubuntu only.
 
+- name: Read x86 CPU flags for MongoDB compatibility
+  ansible.builtin.command:
+    argv:
+      - awk
+      - '-F:'
+      - '/^flags[[:space:]]*:/ { print $2; exit }'
+      - /proc/cpuinfo
+  register: mongodb_cpu_flags_result
+  changed_when: false
+  check_mode: false
+  when: ansible_facts['architecture'] == 'x86_64'
+
+- name: Verify x86 CPU flags were detected
+  ansible.builtin.assert:
+    that:
+      - mongodb_cpu_flags_result.stdout | trim | length > 0
+    fail_msg: Unable to read x86 CPU flags from /proc/cpuinfo.
+  when: ansible_facts['architecture'] == 'x86_64'
+
+- name: Set MongoDB CPU flags
+  ansible.builtin.set_fact:
+    mongodb_qemu_cpu_flags: "{{ mongodb_cpu_flags_result.stdout.split() if ansible_facts['architecture'] == 'x86_64' else [] }}"
+
 - name: Add MongoDB APT repository
   ansible.builtin.deb822_repository:
     name: "mongodb-org-{{ mongodb_version | replace('.', '-') }}"
@@ -18,11 +41,58 @@
     signed_by: "https://www.mongodb.org/static/pgp/server-{{ mongodb_version }}.asc"
   check_mode: false
 
+- name: Install QEMU user-mode emulator on x86 CPUs without AVX
+  ansible.builtin.apt:
+    name: qemu-user
+    state: present
+    update_cache: true
+    install_recommends: false
+  register: mongodb_qemu_install_result
+  when: mongodb_qemu_required
+
+- name: Ensure MongoDB systemd drop-in directory exists for QEMU
+  ansible.builtin.file:
+    path: /etc/systemd/system/mongod.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when: mongodb_qemu_required
+
+- name: Configure MongoDB to use QEMU on x86 CPUs without AVX
+  ansible.builtin.template:
+    src: mongodb-qemu.conf.j2
+    dest: /etc/systemd/system/mongod.service.d/99-mongodb-qemu.conf
+    owner: root
+    group: root
+    mode: '0644'
+  when: mongodb_qemu_required
+  register: mongodb_qemu_override_result
+  notify: Restart mongod
+
+- name: Remove MongoDB QEMU systemd override when it is not required
+  ansible.builtin.file:
+    path: /etc/systemd/system/mongod.service.d/99-mongodb-qemu.conf
+    state: absent
+  when: not mongodb_qemu_required
+  register: mongodb_qemu_override_removal_result
+  notify: Restart mongod
+
+- name: Reload systemd after MongoDB CPU override changes
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: >-
+    not ansible_check_mode and (
+      mongodb_qemu_override_result.changed | default(false) or
+      mongodb_qemu_override_removal_result.changed | default(false)
+    )
+
 - name: Install MongoDB Community Server
   ansible.builtin.apt:
     name: mongodb-org
     state: latest
     update_cache: true
+  register: mongodb_install_result
 
 - name: Configure MongoDB
   ansible.builtin.template:
@@ -38,4 +108,8 @@
     name: mongod.service
     enabled: true
     state: started
-  ignore_errors: yes
+  when: >-
+    not ansible_check_mode or not (
+      mongodb_install_result.changed | default(false) or
+      mongodb_qemu_install_result.changed | default(false)
+    )

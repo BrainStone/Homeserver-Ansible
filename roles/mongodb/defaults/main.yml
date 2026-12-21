@@ -2,3 +2,7 @@ mongodb_version: "8.0"
 mongodb_cache_size_gb: 2
 mongodb_bind_ip: "127.0.0.1"
 mongodb_bind_port: 27017
+mongodb_qemu_cpu_architecture: "{{ ansible_facts['architecture'] }}"
+mongodb_qemu_cpu_flags: []
+mongodb_qemu_cpu_model: max
+mongodb_qemu_required: "{{ mongodb_qemu_cpu_architecture == 'x86_64' and 'avx' not in mongodb_qemu_cpu_flags }}"
