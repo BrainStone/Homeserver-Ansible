@@ -1,4 +1,4 @@
-bridge_physical_interface: enp1s0f0
+bridge_physical_interface: ens4
 
 base_backports_packages:
   - firmware-realtek
