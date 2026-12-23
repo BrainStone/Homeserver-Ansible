@@ -1,5 +1,10 @@
 bridge_physical_interface: enp1s0f0
 
+base_backports_packages:
+  - firmware-realtek
+  - linux-headers-amd64
+  - linux-image-amd64
+
 borgmatic_password: !vault |
   $ANSIBLE_VAULT;1.1;AES256
   61373030313834633839613238666534636438613231393466333131336538353632353861663062

@@ -73,6 +73,15 @@
     update_cache: true
   notify: Set up command-not-found
 
+- name: Install Backports Packages
+  apt:
+    pkg: "{{ base_backports_packages }}"
+    state: latest
+    default_release: "{{ ansible_facts['distribution_release'] }}-backports"
+    autoclean: true
+    autoremove: true
+  when: base_backports_packages | length > 0
+
 - name: Enable systemd-journal persitent log
   file:
     path: /var/log/journal

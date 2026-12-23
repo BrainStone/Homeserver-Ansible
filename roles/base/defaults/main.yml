@@ -50,5 +50,7 @@ base_packages:
   - yq
   - zip
   - zsh
+
+base_backports_packages: []
   
 timezone: Europe/Berlin
