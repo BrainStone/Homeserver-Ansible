@@ -25,6 +25,7 @@
 - name: "Add {{ bridge_physical_interface }} to bridge br0"
   nmcli:
     type: bridge-slave
+    slave_type: bridge
     state: present
     conn_name: "bridge-slave-{{ bridge_physical_interface }}"
     ifname: "{{ bridge_physical_interface }}"
