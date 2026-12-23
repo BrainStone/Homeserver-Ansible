@@ -2,21 +2,39 @@ nvidia_driver_version: '470.256.02'
 nvidia_driver_installer_url: "https://download.nvidia.com/XFree86/Linux-x86_64/{{ nvidia_driver_version }}/NVIDIA-Linux-x86_64-{{ nvidia_driver_version }}.run"
 nvidia_driver_installer_sha256: d6451862deb695bb0447f3b7cd6268f73e81168c10e2c10597ff3fa01349b1de
 nvidia_driver_work_dir: /var/cache/nvidia-470
+nvidia_driver_patch_revision: 825e3cfdbf40e38effa2206d9e94c99b18e18866
+nvidia_driver_extraction_dir: "{{ nvidia_driver_work_dir }}/{{ nvidia_driver_patch_revision }}"
 nvidia_driver_installer: "{{ nvidia_driver_work_dir }}/NVIDIA-Linux-x86_64-{{ nvidia_driver_version }}.run"
-nvidia_driver_source_dir: "{{ nvidia_driver_work_dir }}/NVIDIA-Linux-x86_64-{{ nvidia_driver_version }}"
+nvidia_driver_source_dir: "{{ nvidia_driver_extraction_dir }}/NVIDIA-Linux-x86_64-{{ nvidia_driver_version }}"
+nvidia_driver_patch_marker: "{{ nvidia_driver_source_dir }}/.patched-{{ nvidia_driver_patch_revision }}"
 nvidia_driver_blacklist_file: /etc/modprobe.d/blacklist-nouveau-nvidia.conf
 nvidia_driver_grub_file: /etc/default/grub.d/99-nvidia.cfg
 
-nvidia_driver_patch_urls:
-  - https://raw.githubusercontent.com/haxllo/nvidia-470xx-linux-7.0/main/0001-Fix-conftest-to-ignore-implicit-function-declaration.patch
-  - https://raw.githubusercontent.com/haxllo/nvidia-470xx-linux-7.0/main/0002-Fix-conftest-to-use-a-short-wchar_t.patch
-  - https://raw.githubusercontent.com/haxllo/nvidia-470xx-linux-7.0/main/0003-Fix-conftest-to-use-nv_drm_gem_vmap-which-has-the-se.patch
-  - https://raw.githubusercontent.com/haxllo/nvidia-470xx-linux-7.0/main/kernel-6.10.patch
-  - https://raw.githubusercontent.com/haxllo/nvidia-470xx-linux-7.0/main/kernel-6.12.patch
+nvidia_driver_patch_base_url: "https://raw.githubusercontent.com/joanbm/nvidia-470xx-linux-mainline/{{ nvidia_driver_patch_revision }}/patches"
+nvidia_driver_patch_files:
+  - 0001-Fix-conftest-to-ignore-implicit-function-declaration.patch
+  - 0002-Fix-conftest-to-use-a-short-wchar_t.patch
+  - 0003-Fix-conftest-to-use-nv_drm_gem_vmap-which-has-the-se.patch
+  - kernel-6.10.patch
+  - kernel-6.12.patch
+  - nvidia-470xx-fix-gcc-15.patch
+  - nvidia-470xx-fix-linux-6.13.patch
+  - nvidia-470xx-fix-linux-6.14.patch
+  - nvidia-470xx-fix-linux-6.15.patch
+  - nvidia-470xx-fix-linux-6.15-followup.patch
+  - nvidia-470xx-fix-linux-6.17.patch
+  - nvidia-470xx-fix-linux-6.19-part1.patch
+  - nvidia-470xx-fix-linux-6.19-part2.patch
+  - nvidia-470xx-fix-linux-7.0.patch
+  - nvidia-470xx-fix-linux-7.2-part1.patch
+  - nvidia-470xx-fix-linux-7.2-part2.patch
+  - nvidia-470xx-fix-linux-7.2-part3.patch
+  - nvidia-470xx-fix-linux-7.3.patch
+  - disable-objtool-override.patch
+  - enable-drm-modeset-by-default.patch
 
 nvidia_driver_build_packages:
   - build-essential
-  - dkms
   - pkg-config
   - libglvnd-dev
   - "linux-headers-{{ ansible_facts['kernel'] }}"

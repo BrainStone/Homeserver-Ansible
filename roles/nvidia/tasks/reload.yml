@@ -1,0 +1,14 @@
+- name: Load the NVIDIA driver without rebooting
+  ansible.builtin.command:
+    argv:
+      - modprobe
+      - nvidia
+  changed_when: false
+
+- name: Verify the NVIDIA GPU is available
+  ansible.builtin.command:
+    argv:
+      - nvidia-smi
+      - --query-gpu=name
+      - --format=csv,noheader
+  changed_when: false

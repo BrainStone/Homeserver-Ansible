@@ -6,6 +6,14 @@
     group: root
     mode: '0755'
 
+- name: Create NVIDIA driver extraction directory
+  ansible.builtin.file:
+    path: "{{ nvidia_driver_extraction_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
 - name: Download NVIDIA 470 installer
   ansible.builtin.get_url:
     url: "{{ nvidia_driver_installer_url }}"
@@ -17,27 +25,48 @@
 
 - name: Download NVIDIA kernel compatibility patches
   ansible.builtin.get_url:
-    url: "{{ item }}"
-    dest: "{{ nvidia_driver_work_dir }}/{{ item | basename }}"
+    url: "{{ nvidia_driver_patch_base_url }}/{{ item }}"
+    dest: "{{ nvidia_driver_extraction_dir }}/{{ item }}"
     owner: root
     group: root
     mode: '0644'
-  loop: "{{ nvidia_driver_patch_urls }}"
+  loop: "{{ nvidia_driver_patch_files }}"
+
+- name: Check whether the NVIDIA source tree has been patched
+  ansible.builtin.stat:
+    path: "{{ nvidia_driver_patch_marker }}"
+  register: nvidia_driver_patch_marker_stat
+
+- name: Remove an incomplete NVIDIA source tree
+  ansible.builtin.file:
+    path: "{{ nvidia_driver_source_dir }}"
+    state: absent
+  when: not nvidia_driver_patch_marker_stat.stat.exists
 
 - name: Extract NVIDIA installer
   ansible.builtin.command:
     cmd: "{{ nvidia_driver_installer }} --extract-only"
-    chdir: "{{ nvidia_driver_work_dir }}"
+    chdir: "{{ nvidia_driver_extraction_dir }}"
     creates: "{{ nvidia_driver_source_dir }}/nvidia-installer"
 
 - name: Apply NVIDIA 470 kernel compatibility patches
-  ansible.builtin.shell:
-    cmd: |
-      set -e
-      patch --batch --forward -d "{{ nvidia_driver_source_dir }}/kernel" -p1 < "{{ nvidia_driver_work_dir }}/0001-Fix-conftest-to-ignore-implicit-function-declaration.patch"
-      patch --batch --forward -d "{{ nvidia_driver_source_dir }}/kernel" -p1 < "{{ nvidia_driver_work_dir }}/0002-Fix-conftest-to-use-a-short-wchar_t.patch"
-      patch --batch --forward -d "{{ nvidia_driver_source_dir }}/kernel" -p1 < "{{ nvidia_driver_work_dir }}/0003-Fix-conftest-to-use-nv_drm_gem_vmap-which-has-the-se.patch"
-      patch --batch --forward -d "{{ nvidia_driver_source_dir }}/kernel" -p1 < "{{ nvidia_driver_work_dir }}/kernel-6.10.patch"
-      patch --batch --forward -d "{{ nvidia_driver_source_dir }}/kernel" -p1 < "{{ nvidia_driver_work_dir }}/kernel-6.12.patch"
-      touch "{{ nvidia_driver_source_dir }}/.patched"
-    creates: "{{ nvidia_driver_source_dir }}/.patched"
+  ansible.builtin.command:
+    argv:
+      - patch
+      - --batch
+      - --forward
+      - -p1
+      - -i
+      - "{{ nvidia_driver_extraction_dir }}/{{ item }}"
+    chdir: "{{ nvidia_driver_source_dir }}/kernel"
+  loop: "{{ nvidia_driver_patch_files }}"
+  when: not nvidia_driver_patch_marker_stat.stat.exists
+
+- name: Mark the NVIDIA source tree as patched
+  ansible.builtin.file:
+    path: "{{ nvidia_driver_patch_marker }}"
+    state: touch
+    owner: root
+    group: root
+    mode: '0644'
+  when: not nvidia_driver_patch_marker_stat.stat.exists

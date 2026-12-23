@@ -2,4 +2,4 @@
 - import_tasks: prepare.yml
 - import_tasks: configure.yml
 - import_tasks: install.yml
-- import_tasks: reboot.yml
+- import_tasks: reload.yml

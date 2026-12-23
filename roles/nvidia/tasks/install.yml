@@ -1,12 +1,92 @@
-- name: Install patched NVIDIA driver
+- name: Check whether NVIDIA userspace is installed
+  ansible.builtin.stat:
+    path: /usr/bin/nvidia-smi
+  register: nvidia_driver_userspace
+
+- name: Install NVIDIA userspace when it is missing
   ansible.builtin.command:
-    cmd: >-
-      {{ nvidia_driver_source_dir }}/nvidia-installer
-      --silent --accept-license --no-questions --no-distro-scripts
-      --no-cc-version-check --no-precompiled-interface --dkms
-    creates: "/usr/src/nvidia-{{ nvidia_driver_version }}"
-  register: nvidia_driver_install
+    argv:
+      - "{{ nvidia_driver_source_dir }}/nvidia-installer"
+      - --silent
+      - --accept-license
+      - --no-questions
+      - --no-distro-scripts
+      - --no-cc-version-check
+      - --no-kernel-module
+      - --no-kernel-module-source
+  register: nvidia_driver_userspace_install
+  when: not nvidia_driver_userspace.stat.exists
+
+- name: Check for an existing NVIDIA DKMS registration
+  ansible.builtin.stat:
+    path: "/var/lib/dkms/nvidia/{{ nvidia_driver_version }}"
+  register: nvidia_driver_existing_dkms
+
+- name: Refuse to overwrite an existing NVIDIA DKMS installation
+  ansible.builtin.assert:
+    that: not nvidia_driver_existing_dkms.stat.exists
+    fail_msg: "Remove the existing NVIDIA {{ nvidia_driver_version }} DKMS registration before installing the driver without DKMS."
+
+- name: Check whether this NVIDIA source revision was installed
+  ansible.builtin.stat:
+    path: "{{ nvidia_driver_work_dir }}/installed-{{ ansible_facts['kernel'] }}-{{ nvidia_driver_patch_revision }}"
+  register: nvidia_driver_installed_marker
+
+- name: Check NVIDIA module availability for the running kernel
+  ansible.builtin.command:
+    argv:
+      - modinfo
+      - -k
+      - "{{ ansible_facts['kernel'] }}"
+      - nvidia
+  register: nvidia_driver_module_status
+  changed_when: false
+  failed_when: false
+
+- name: Clean NVIDIA build artifacts before rebuilding
+  ansible.builtin.command:
+    argv:
+      - make
+      - "KERNEL_UNAME={{ ansible_facts['kernel'] }}"
+      - clean
+    chdir: "{{ nvidia_driver_source_dir }}/kernel"
+  when: not nvidia_driver_installed_marker.stat.exists or nvidia_driver_module_status.rc != 0
+
+- name: Build the patched NVIDIA kernel modules
+  ansible.builtin.command:
+    argv:
+      - make
+      - "-j{{ ansible_facts['processor_vcpus'] | default(1) }}"
+      - "KERNEL_UNAME={{ ansible_facts['kernel'] }}"
+      - IGNORE_CC_MISMATCH=1
+      - modules
+    chdir: "{{ nvidia_driver_source_dir }}/kernel"
+  when: not nvidia_driver_installed_marker.stat.exists or nvidia_driver_module_status.rc != 0
+
+- name: Install the patched NVIDIA kernel modules
+  ansible.builtin.command:
+    argv:
+      - make
+      - "KERNEL_UNAME={{ ansible_facts['kernel'] }}"
+      - modules_install
+    chdir: "{{ nvidia_driver_source_dir }}/kernel"
   notify: Rebuild NVIDIA initramfs
+  when: not nvidia_driver_installed_marker.stat.exists or nvidia_driver_module_status.rc != 0
+
+- name: Refresh kernel module dependencies
+  ansible.builtin.command:
+    argv:
+      - depmod
+      - -a
+      - "{{ ansible_facts['kernel'] }}"
+  when: not nvidia_driver_installed_marker.stat.exists or nvidia_driver_module_status.rc != 0
+
+- name: Record the installed NVIDIA source revision
+  ansible.builtin.file:
+    path: "{{ nvidia_driver_work_dir }}/installed-{{ ansible_facts['kernel'] }}-{{ nvidia_driver_patch_revision }}"
+    state: touch
+    mode: '0644'
+  when: not nvidia_driver_installed_marker.stat.exists or nvidia_driver_module_status.rc != 0
 
 - name: Apply pending NVIDIA boot configuration
   ansible.builtin.meta: flush_handlers
