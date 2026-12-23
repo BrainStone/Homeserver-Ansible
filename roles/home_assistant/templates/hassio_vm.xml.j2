@@ -38,7 +38,7 @@
 		<disk type="file" device="disk">
 			<driver name="qemu" type="qcow2"/>
 			<source file="{{ hassio_data }}/haos_ova.qcow2"/>
-			<target dev="sda" bus="sata"/>
+			<target dev="sda" bus="scsi"/>
 			<address type="drive" controller="0" bus="0" target="0" unit="0"/>
 		</disk>
 		<controller type="usb" index="0" model="ich9-ehci1">
@@ -57,13 +57,13 @@
 			<address type="pci" domain="0x0000" bus="0x00" slot="0x03" function="0x2"/>
 		</controller>
 		<controller type="pci" index="0" model="pci-root"/>
-		<controller type="sata" index="0">
+		<controller type="scsi" index="0" model="virtio-scsi">
 			<address type="pci" domain="0x0000" bus="0x00" slot="0x04" function="0x0"/>
 		</controller>
 		<interface type="bridge">
 			<mac address="{{ hassio_mac_address }}"/>
 			<source bridge="br0"/>
-			<model type="e1000"/>
+			<model type="virtio"/>
 			<address type="pci" domain="0x0000" bus="0x00" slot="0x02" function="0x0"/>
 		</interface>
 		<serial type="pty">
