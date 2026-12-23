@@ -74,6 +74,9 @@
 		<console type="pty">
 			<target type="serial" port="0"/>
 		</console>
+		<channel type="unix">
+			<target type="virtio" name="org.qemu.guest_agent.0"/>
+		</channel>
 		<input type="mouse" bus="ps2"/>
 		<input type="keyboard" bus="ps2"/>
 		<audio id="1" type="none"/>
