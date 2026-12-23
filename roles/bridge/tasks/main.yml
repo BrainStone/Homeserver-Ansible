@@ -32,3 +32,8 @@
     master: br0
     autoconnect: true
     hairpin: false
+
+- name: Activate bridge slave {{ bridge_physical_interface }}
+  nmcli:
+    conn_name: "bridge-slave-{{ bridge_physical_interface }}"
+    state: up
