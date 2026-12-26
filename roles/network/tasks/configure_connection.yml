@@ -1,0 +1,20 @@
+- name: Configure {{ network_connection.conn_name }}
+  community.general.nmcli:
+    type: "{{ network_connection_type }}"
+    state: present
+    conn_name: "{{ network_connection.conn_name }}"
+    ifname: "{{ network_connection.ifname }}"
+    autoconnect: true
+    stp: "{{ ((network_existing_bridge_stp.stdout | trim | lower) in ['yes', 'true', '1']) if network_connection_type == 'bridge' else omit }}"
+    vlanid: "{{ network_connection.id | default(omit) }}"
+    vlandev: "{{ network_vlan_parent if network_connection_type == 'vlan' else omit }}"
+    method4: "{{ 'manual' if network_connection.ipv4.method == 'static' else 'auto' }}"
+    ip4: "{{ network_connection.ipv4.addresses | default([]) if network_connection.ipv4.method == 'static' else [] }}"
+    gw4: "{{ network_connection.ipv4.gateway | default(omit, true) if network_connection.ipv4.method == 'static' else omit }}"
+    dns4: "{{ network_connection.ipv4.dns | default([]) if network_connection.ipv4.method == 'static' else [] }}"
+    route_metric4: "{{ network_connection.route_metric | default(omit) }}"
+    method6: auto
+    route_metric6: "{{ network_connection.route_metric | default(omit) }}"
+    addr_gen_mode6: "{{ 'eui64' if network_connection.ipv6_suffix | default('', true) | length > 0 else 'stable-privacy' }}"
+    token6: "{{ network_connection.ipv6_suffix | default('', true) }}"
+    ip_privacy6: "{{ 'prefer-public-addr' if network_connection.ipv6_suffix | default('', true) | length > 0 else 'prefer-temp-addr' }}"

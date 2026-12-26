@@ -1,5 +1,54 @@
 bridge_physical_interface: ens4
 
+network_interface:
+  ipv4:
+    method: dhcp
+  route_metric: 80
+
+network_vlan_parent: br0
+
+network_vlans:
+  - id: 10
+    label: Mangement
+    ipv4:
+      method: static
+      addresses:
+        - 10.69.41.42/24
+      gateway: 10.69.41.1
+    ipv6_suffix: "::dead:beef"
+    route_metric: 60
+  - id: 20
+    label: Home
+    ipv4:
+      method: static
+      addresses:
+        - 10.69.42.42/24
+      gateway: 10.69.42.2
+      dns:
+        - 10.69.42.42
+        - 10.69.42.2
+    ipv6_suffix: "::dead:beef"
+    route_metric: 50
+  - id: 30
+    label: IoT
+    ipv4:
+      method: static
+      addresses:
+        - 10.69.43.42/24
+      gateway: 10.69.43.1
+    ipv6_suffix: "::dead:beef"
+    route_metric: 60
+  - id: 101
+    label: ISP 1
+    ipv4:
+      method: dhcp
+    route_metric: 70
+#  - id: 102
+#    label: ISP 2
+#    ipv4:
+#      method: dhcp
+#    route_metric: 70
+
 base_backports_packages:
   - firmware-realtek
   - linux-headers-amd64

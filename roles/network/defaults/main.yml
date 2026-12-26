@@ -1,0 +1,16 @@
+network_interface:
+  ipv4:
+    method: static
+    addresses:
+      - "{{ (ansible_facts['default_ipv4']['address'] + '/' + ansible_facts['default_ipv4']['netmask']) | ansible.utils.ipaddr('address/prefix') }}"
+    gateway: "{{ ansible_facts['default_ipv4']['gateway'] }}"
+    dns:
+      - "{{ ansible_facts['default_ipv4']['address'] }}"
+      - "{{ ansible_facts['default_ipv4']['gateway'] }}"
+
+network_vlan_parent: br0
+
+network_vlans: []
+
+network_nmcli_command:
+  - nmcli

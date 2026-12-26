@@ -1,0 +1,96 @@
+- name: Validate network interface configuration
+  ansible.builtin.assert:
+    that:
+      - network_interface is mapping
+      - network_interface.keys() | difference(['ipv4', 'ipv6_suffix', 'route_metric']) | length == 0
+      - network_interface.ipv4 is defined
+      - network_interface.ipv4 | default({}) is mapping
+      - network_interface.ipv4.method | default('') in ['static', 'dhcp']
+      - network_interface.ipv4.method | default('') != 'static' or (network_interface.ipv4.addresses | default([]) | length > 0)
+      - network_interface.route_metric is not defined or network_interface.route_metric | int >= 0
+      - network_vlan_parent | string | length > 0
+    fail_msg: "The network interface must contain only IP settings, and its IPv4 settings and VLAN parent must be valid."
+
+- name: Validate VLAN configurations
+  ansible.builtin.assert:
+    that:
+      - item.id | int >= 1
+      - item.id | int <= 4094
+      - item.ipv4.method | default('') in ['static', 'dhcp']
+      - item.ipv4.method | default('') != 'static' or (item.ipv4.addresses | default([]) | length > 0)
+      - item.route_metric is not defined or item.route_metric | int >= 0
+      - item.label is not defined or item.label | string | length > 0
+    fail_msg: "Each VLAN must define a valid VLAN ID and IPv4 configuration."
+  loop: "{{ network_vlans }}"
+  loop_control:
+    label: "{{ 'vlan' ~ item.id }}"
+
+- name: Read active NetworkManager profile on {{ network_vlan_parent }}
+  ansible.builtin.command:
+    argv: "{{ network_nmcli_command + ['--get-values', 'GENERAL.CONNECTION,GENERAL.TYPE', 'device', 'show', network_vlan_parent] }}"
+  register: network_parent_profile
+  check_mode: false
+  changed_when: false
+  failed_when: false
+
+- name: Validate active NetworkManager profile on {{ network_vlan_parent }}
+  ansible.builtin.assert:
+    that:
+      - network_parent_profile.rc == 0
+      - network_parent_profile.stdout_lines | length == 2
+      - network_parent_profile.stdout_lines[0] | trim not in ['', '--']
+      - network_parent_profile.stdout_lines[1] | trim in ['bridge', 'ethernet']
+    fail_msg: "{{ network_vlan_parent }} must have an active NetworkManager bridge or Ethernet profile."
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Set active network profile identity
+  ansible.builtin.set_fact:
+    network_parent_connection_name: "{{ network_parent_profile.stdout_lines[0] | trim | default('Wired Connection 1') }}"
+    network_parent_connection_type: "{{ network_parent_profile.stdout_lines[1] | trim | default('ethernet') }}"
+
+- name: Read current bridge STP setting for {{ network_parent_connection_name }}
+  ansible.builtin.command:
+    argv: "{{ network_nmcli_command + ['--get-values', 'bridge.stp', 'connection', 'show', network_parent_connection_name] }}"
+  register: network_existing_bridge_stp
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  when: network_parent_connection_type == 'bridge'
+
+- name: Validate current bridge STP setting
+  ansible.builtin.assert:
+    that:
+      - network_existing_bridge_stp.rc == 0
+      - network_existing_bridge_stp.stdout | trim | lower in ['yes', 'no', 'true', 'false', '1', '0']
+    fail_msg: "Could not determine the current bridge STP setting for {{ network_parent_connection_name }}."
+  when: network_parent_connection_type == 'bridge'
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Configure network interface connection
+  ansible.builtin.include_tasks: configure_connection.yml
+  vars:
+    network_connection: "{{ network_interface | combine({'conn_name': network_parent_connection_name, 'ifname': network_vlan_parent}) }}"
+    network_connection_type: "{{ network_parent_connection_type }}"
+
+- name: Activate network interface connection
+  community.general.nmcli:
+    conn_name: "{{ network_parent_connection_name }}"
+    state: up
+
+- name: Configure VLAN connections
+  ansible.builtin.include_tasks: configure_connection.yml
+  vars:
+    network_connection: "{{ item | combine({'conn_name': 'vlan' ~ item.id ~ (' (' ~ item.label ~ ')' if item.label is defined and item.label | string | length > 0 else ''), 'ifname': 'vlan' ~ item.id}) }}"
+    network_connection_type: vlan
+  loop: "{{ network_vlans }}"
+  loop_control:
+    label: "{{ 'vlan' ~ item.id }}"
+
+- name: Activate VLAN connections
+  community.general.nmcli:
+    conn_name: "{{ 'vlan' ~ item.id ~ (' (' ~ item.label ~ ')' if item.label is defined and item.label | string | length > 0 else '') }}"
+    state: up
+  loop: "{{ network_vlans }}"
+  loop_control:
+    label: "{{ 'vlan' ~ item.id }}"
+  ignore_errors: "{{ ansible_check_mode }}"

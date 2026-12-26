@@ -6,6 +6,7 @@
 
     # Network
     - { name: bridge, tags: [ bridge, network ] }
+    - { name: network, tags: [ ip, network ] }
     
     # Normal stuff
     - { name: borg, tags: borg }

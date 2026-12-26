@@ -1,1 +1,9 @@
 bridge_physical_interface: eth0
+bridge_physical_connection_name: Wired connection 1
+
+bridge_enabled: true
+
+bridge_interface:
+  conn_name: "bridge-{{ bridge_interface.ifname }}"
+  ifname: br0
+  stp: true

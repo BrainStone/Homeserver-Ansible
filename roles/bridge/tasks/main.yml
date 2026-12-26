@@ -1,39 +1,47 @@
-- name: "Disable {{ bridge_physical_interface }} directly"
-  nmcli:
-    type: ethernet
-    state: present
-    conn_name: Wired connection 1
-    ifname: "{{ bridge_physical_interface }}"
-    autoconnect: false
+- name: Validate bridge topology configuration
+  ansible.builtin.assert:
+    that:
+      - bridge_enabled is boolean
+      - not bridge_enabled or bridge_interface.conn_name | length > 0
+      - not bridge_enabled or bridge_interface.ifname | length > 0
+      - not bridge_enabled or bridge_interface.stp is boolean
+      - not bridge_enabled or bridge_physical_connection_name | length > 0
+      - not bridge_enabled or bridge_physical_interface | length > 0
+    fail_msg: "The bridge topology configuration is invalid."
 
-- name: Create and configure bridge br0
+- name: Create bridge topology
   community.general.nmcli:
     type: bridge
     state: present
-    conn_name: bridge-br0
-    ifname: br0
+    conn_name: "{{ bridge_interface.conn_name }}"
+    ifname: "{{ bridge_interface.ifname }}"
     autoconnect: true
-    stp: false
-    ip4: "{{ (ansible_facts['default_ipv4']['address'] + '/' + ansible_facts['default_ipv4']['netmask']) | ansible.utils.ipaddr('address/prefix') }}"
-    gw4: "{{ ansible_facts['default_ipv4']['gateway'] }}"
-    dns4:
-      - "{{ ansible_facts['default_ipv4']['address'] }}"
-      - "{{ ansible_facts['default_ipv4']['gateway'] }}"
-    method6: auto
-    ip_privacy6: prefer-public-addr
+    stp: "{{ bridge_interface.stp }}"
+  when: bridge_enabled
 
-- name: "Add {{ bridge_physical_interface }} to bridge br0"
-  nmcli:
+- name: Disable direct physical connection when using a bridge
+  community.general.nmcli:
+    type: ethernet
+    state: present
+    conn_name: "{{ bridge_physical_connection_name }}"
+    ifname: "{{ bridge_physical_interface }}"
+    autoconnect: false
+  when: bridge_enabled
+
+- name: Add physical interface to the configured bridge
+  community.general.nmcli:
     type: bridge-slave
     slave_type: bridge
     state: present
     conn_name: "bridge-slave-{{ bridge_physical_interface }}"
     ifname: "{{ bridge_physical_interface }}"
-    master: br0
+    master: "{{ bridge_interface.ifname }}"
     autoconnect: true
     hairpin: false
+  when: bridge_enabled
 
-- name: Activate bridge slave {{ bridge_physical_interface }}
-  nmcli:
+- name: Activate bridge slave
+  community.general.nmcli:
     conn_name: "bridge-slave-{{ bridge_physical_interface }}"
     state: up
+  when: bridge_enabled

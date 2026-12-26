@@ -1,6 +1,7 @@
 collections:
   - ansible.utils
-  - community.general
+  - name: community.general
+    version: ">=14.1.0"
   - community.libvirt
 
 roles:
