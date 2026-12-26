@@ -40,6 +40,18 @@
     hairpin: false
   when: bridge_enabled
 
+- name: Allow tagged VLANs on the uplink
+  ansible.builtin.command:
+    argv: [ nmcli, connection, modify, "bridge-slave-{{ bridge_physical_interface }}", bridge-port.vlans, '2-4094' ]
+  changed_when: false
+  when: bridge_enabled
+
+- name: Enable filtering and allow VLANs on the bridge
+  ansible.builtin.command:
+    argv: [ nmcli, connection, modify, "{{ bridge_interface.conn_name }}", bridge.vlan-default-pvid, '1', bridge.vlans, '2-4094', bridge.vlan-filtering, 'yes' ]
+  changed_when: false
+  when: bridge_enabled
+
 - name: Activate bridge slave
   community.general.nmcli:
     conn_name: "bridge-slave-{{ bridge_physical_interface }}"

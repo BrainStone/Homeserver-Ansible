@@ -27,7 +27,7 @@
 
 - name: Read active NetworkManager profile on {{ network_vlan_parent }}
   ansible.builtin.command:
-    argv: "{{ network_nmcli_command + ['--get-values', 'GENERAL.CONNECTION,GENERAL.TYPE', 'device', 'show', network_vlan_parent] }}"
+    argv: [ nmcli, --get-values, "GENERAL.CONNECTION,GENERAL.TYPE", device, show, "{{ network_vlan_parent }}" ]
   register: network_parent_profile
   check_mode: false
   changed_when: false
@@ -45,12 +45,12 @@
 
 - name: Set active network profile identity
   ansible.builtin.set_fact:
-    network_parent_connection_name: "{{ network_parent_profile.stdout_lines[0] | trim | default('Wired Connection 1') }}"
+    network_parent_connection_name: "{{ network_parent_profile.stdout_lines[0] | trim | default('Wired connection 1') }}"
     network_parent_connection_type: "{{ network_parent_profile.stdout_lines[1] | trim | default('ethernet') }}"
 
 - name: Read current bridge STP setting for {{ network_parent_connection_name }}
   ansible.builtin.command:
-    argv: "{{ network_nmcli_command + ['--get-values', 'bridge.stp', 'connection', 'show', network_parent_connection_name] }}"
+    argv: [ nmcli, --get-values, bridge.stp, connection, show, "{{ network_parent_connection_name }}" ]
   register: network_existing_bridge_stp
   check_mode: false
   changed_when: false

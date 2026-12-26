@@ -11,6 +11,3 @@ network_interface:
 network_vlan_parent: br0
 
 network_vlans: []
-
-network_nmcli_command:
-  - nmcli
