@@ -63,6 +63,11 @@
 		<interface type="bridge">
 			<mac address="{{ hassio_mac_address }}"/>
 			<source bridge="br0"/>
+{% if hassio_vlan_id | default('', true) | string | length > 0 %}
+			<vlan>
+				<tag id="{{ hassio_vlan_id }}"/>
+			</vlan>
+{% endif %}
 			<model type="virtio"/>
 			<address type="pci" domain="0x0000" bus="0x00" slot="0x02" function="0x0"/>
 		</interface>

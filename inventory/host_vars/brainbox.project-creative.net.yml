@@ -49,6 +49,8 @@ network_vlans:
 #      method: dhcp
 #    route_metric: 70
 
+hassio_vlan_id: 20
+
 base_backports_packages:
   - firmware-realtek
   - linux-headers-amd64
