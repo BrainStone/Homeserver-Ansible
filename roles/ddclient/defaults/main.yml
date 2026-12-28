@@ -1,0 +1,7 @@
+ddclient_refresh_interval: 1m
+ddclient_global_options:
+  ssl: 'yes'
+  syslog: 'yes'
+  use: web
+  web: https://api.ipify.org/
+ddclient_providers: []

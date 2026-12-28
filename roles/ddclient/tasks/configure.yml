@@ -1,0 +1,26 @@
+- name: Configure ddclient daemon refresh interval
+  ansible.builtin.lineinfile:
+    path: /etc/default/ddclient
+    regexp: '^\s*daemon_interval\s*='
+    line: 'daemon_interval="{{ ddclient_refresh_interval }}"'
+    create: true
+    mode: '0644'
+  notify: Restart ddclient
+
+- name: Enable ddclient daemon mode
+  ansible.builtin.lineinfile:
+    path: /etc/default/ddclient
+    regexp: '^\s*run_daemon\s*='
+    line: 'run_daemon="true"'
+    create: true
+    mode: '0644'
+  notify: Restart ddclient
+
+- name: Manage ddclient configuration
+  ansible.builtin.template:
+    src: ddclient.conf.j2
+    dest: /etc/ddclient.conf
+    owner: root
+    group: root
+    mode: '0600'
+  notify: Restart ddclient

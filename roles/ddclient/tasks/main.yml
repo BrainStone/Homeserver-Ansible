@@ -1,0 +1,16 @@
+- name: Validate ddclient settings
+  ansible.builtin.import_tasks: validate.yml
+
+- name: Install ddclient
+  ansible.builtin.package:
+    name: ddclient
+    state: present
+
+- name: Configure ddclient
+  ansible.builtin.import_tasks: configure.yml
+
+- name: Ensure ddclient is enabled and running
+  ansible.builtin.service:
+    name: ddclient
+    enabled: true
+    state: started
