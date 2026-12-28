@@ -1,0 +1,39 @@
+- name: Validate ddclient refresh and provider configuration
+  ansible.builtin.assert:
+    that:
+      - ddclient_refresh_interval | string is match('^[0-9]+[smhd]?$')
+      - ddclient_refresh_interval | string is not match('^0+[smhd]?$')
+      - ddclient_global_options is mapping
+      - ddclient_providers is sequence
+      - ddclient_providers is not string
+      - ddclient_providers | length > 0
+    fail_msg: >-
+      Set a positive ddclient_refresh_interval (for example 1m), a mapping of
+      ddclient_global_options, and at least one entry in ddclient_providers.
+
+- name: Validate each ddclient provider
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - item.protocol is defined
+      - item.protocol | string | length > 0
+      - item.login is defined
+      - item.login | string | length > 0
+      - item.password is defined
+      - item.password | string | length > 0
+      - item.password | string is not search('[\r\n]')
+      - item.hosts is defined
+      - item.hosts is sequence
+      - item.hosts is not string
+      - item.hosts | length > 0
+      - item.server is not defined or item.server | string | length > 0
+      - item.options is not defined or item.options is mapping
+      - (item.options | default({})).keys() | intersect(['protocol', 'server', 'login', 'password']) | length == 0
+    fail_msg: >-
+      Each ddclient provider needs protocol, login, password, and a non-empty
+      hosts list. server is optional; options must be a mapping and may not
+      override the provider's core fields.
+  loop: "{{ ddclient_providers }}"
+  loop_control:
+    label: "{{ item.protocol | default('invalid provider') }}"
+  no_log: true

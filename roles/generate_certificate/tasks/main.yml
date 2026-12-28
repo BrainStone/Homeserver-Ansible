@@ -1,5 +1,10 @@
 - name: "Create Certificate for {{ certificate_hostname }}"
-  shell: "certbot {{ certbot_base_parameters }} {{ certbot_auth_parameters }} -d {{ certificate_hostname }}"
+  shell: |
+    certbot \
+      {{ certbot_base_parameters }} \
+      {{ certbot_auth_parameters }} \
+      -d {{ certificate_hostname | quote }} \
+      {{ ([''] + (certificate_extra_hostnames | map('quote') | list)) | join(' -d ') }}
   args:
     creates: "/etc/letsencrypt/live/{{ certificate_hostname }}/fullchain.pem"
 

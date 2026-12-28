@@ -1,0 +1,14 @@
+# {{ ansible_managed }}
+
+http2 on;
+http3 on;
+
+add_header Alt-Svc 'h3=":443"; ma=86400';
+
+quic_retry on;
+ssl_early_data on;
+quic_gso on;
+
+# Speed tuning
+http3_stream_buffer_size 2m;
+http3_max_concurrent_streams 1024;

@@ -1,0 +1,20 @@
+# {{ ansible_managed }}
+{% macro quoted(value) -%}
+"{{ value | string | replace('\\', '\\\\') | replace('"', '\\"') }}"
+{%- endmacro %}
+# Global options
+{% for option, value in ddclient_global_options | dictsort %}
+{{ option }}={{ quoted(value) }}
+{% endfor %}
+{% for provider in ddclient_providers %}
+
+# {{ provider.hosts | join(', ') }}
+protocol={{ quoted(provider.protocol) }}
+{% if provider.server is defined %}server={{ quoted(provider.server) }}{% endif +%}
+login={{ quoted(provider.login) }}
+password='{{ provider.password }}'
+{% for option, value in provider.options | default({}) | dictsort %}
+{{ option }}={{ quoted(value) }}
+{% endfor %}
+{{ provider.hosts | join('\n') }}
+{% endfor %}

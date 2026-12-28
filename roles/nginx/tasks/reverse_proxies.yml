@@ -4,6 +4,7 @@
   with_items: "{{ nginx_reverse_proxies_plus_vouch | dict2items }}"
   vars:
     certificate_hostname: "{{ item.key }}"
+    certificate_extra_hostnames: "{{ item.value.certificate_extra_hostnames | default([]) }}"
 
 - name: Template Proxy Configs
   template:

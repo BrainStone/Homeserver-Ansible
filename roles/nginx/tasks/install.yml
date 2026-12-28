@@ -71,6 +71,24 @@
     - ../templates/install/conf.d/*.j2
     - ../templates/install/global/*.j2
 
+- name: Template Default Redirect Config
+  template:
+    src: install/sites-available/default_redirect.conf.j2
+    dest: /etc/nginx/sites-available/default_redirect.conf
+    lstrip_blocks: true
+    trim_blocks: true
+  notify: Reload nginx
+  when: nginx_default_domain | length > 0
+
+- name: Enable Default Redirect
+  file:
+    src: ../sites-available/default_redirect.conf
+    dest: /etc/nginx/sites-enabled/default_redirect.conf
+    force: true
+    state: link
+  notify: Reload nginx
+  when: nginx_default_domain | length > 0
+
 - name: Enable nginx
   systemd:
     name: nginx

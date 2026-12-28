@@ -4,6 +4,8 @@ worker_processes auto;
 pid /run/nginx.pid;
 include /etc/nginx/modules-enabled/*.conf;
 
+quic_bpf on;
+
 events {
 	worker_connections 768;
 	# multi_accept on;
@@ -35,7 +37,7 @@ http {
 	# SSL Settings
 	##
 
-	ssl_protocols TLSv1 TLSv1.1 TLSv1.2; # Dropping SSLv3, ref: POODLE
+	ssl_protocols TLSv1.2 TLSv1.3;
 	ssl_prefer_server_ciphers on;
 
 	##
@@ -50,6 +52,7 @@ http {
 	##
 
 	gzip on;
+	gzip_static on;
 	gzip_disable "msie6";
 
 	gzip_vary on;
