@@ -7,6 +7,7 @@ php_extra_packages: [ ]
 
 # nginx pages
 nginx_base_name: "localhost"
+nginx_default_domain: ""
 
 nginx_php_sites: { }
 

@@ -3,7 +3,45 @@ server {
 	listen 80;
 	listen [::]:80;
 
-	server_name {{ item.key }} *.{{ item.key }};
+	server_name {% if not (item.value.allow_http | default(False)) %}{{ item.key }} {% endif %}*.{{ item.key }};
+
+	include global/http2.conf;
+	include global/headers.conf;
+	client_max_body_size 0;
+
+	root /var/www/html;
+
+	access_log /var/log/nginx/{{ item.key }}.access.log full;
+	error_log /var/log/nginx/{{ item.key }}.error.log error;
+
+	location /.well-known {
+		# Just to prevent the redirect
+	}
+
+	location / {
+		return 301 http{% if not (item.value.allow_http | default(False)) %}s{% endif %}://{{ item.key }}$request_uri;
+	}
+}
+
+server {
+	listen 443 ssl;
+{% if item.value.nginx_http3 | default(True) %}
+	listen 443 quic;
+{% endif %}
+	listen [::]:443 ssl;
+{% if item.value.nginx_http3 | default(True) %}
+	listen [::]:443 quic;
+{% endif %}
+
+	server_name *.{{ item.key }};
+
+	ssl_certificate /etc/letsencrypt/live/{{ item.key }}/fullchain.pem;
+	ssl_certificate_key /etc/letsencrypt/live/{{ item.key }}/privkey.pem;
+
+	include global/ssl.conf;
+	include global/{% if item.value.nginx_http3 | default(True) %}http3{% else %}http2{% endif %}.conf;
+	include global/headers.conf;
+	client_max_body_size 0;
 
 	root /var/www/html;
 
@@ -20,20 +58,39 @@ server {
 }
 
 server {
-	listen 443 ssl http2;
-	listen [::]:443 ssl http2;
+{% if item.value.allow_http | default(False) %}
+	listen 80;
+	listen [::]:80;
+{% endif %}
+	listen 443 ssl;
+{% if item.value.nginx_http3 | default(True) %}
+	listen 443 quic;
+{% endif %}
+	listen [::]:443 ssl;
+{% if item.value.nginx_http3 | default(True) %}
+	listen [::]:443 quic;
+{% endif %}
 
-	server_name {{ item.key }} *.{{ item.key }};
+	server_name {{ item.key }};
 
 	ssl_certificate /etc/letsencrypt/live/{{ item.key }}/fullchain.pem;
 	ssl_certificate_key /etc/letsencrypt/live/{{ item.key }}/privkey.pem;
 
 	include global/ssl.conf;
+	include global/{% if item.value.nginx_http3 | default(True) %}http3{% else %}http2{% endif %}.conf;
+	{% if item.value.default_headers | default(True) %}
 	include global/headers.conf;
+	{% endif %}
 	{% if item.value.secure | default(False) %}
 	include global/auth.conf;
 	{% endif %}
-	client_max_body_size 0;
+	client_max_body_size {{ item.value.upload_size | default('0') }};
+	{% if item.value.large_downloads | default('') != '' %}
+
+	# optimize downloading large files
+	chunked_transfer_encoding on;
+	proxy_max_temp_file_size {{ item.value.large_downloads }};
+	{% endif %}
 
 	access_log /var/log/nginx/{{ item.key }}.access.log full;
 	error_log /var/log/nginx/{{ item.key }}.error.log error;
@@ -47,7 +104,14 @@ server {
 		proxy_set_header X-Forwarded-Proto $scheme;
 		proxy_set_header X-Forwarded-Host  $host;
 		proxy_set_header X-Forwarded-Port  $server_port;
-		proxy_set_header Upgrade           $http_upgrade;
-		proxy_set_header Connection        "upgrade";
+		{% if item.value.websocket | default(True) %}
+
+		include global/websocket.conf;
+		{% endif %}
 	}
+	{% if item.value.extra_config | default('') %}
+
+	# Config customization
+{{ item.value.extra_config | indent('\t', first=True) }}
+	{% endif %}
 }

@@ -1,12 +1,18 @@
 # {{ ansible_managed }}
 # Recommended headers
-add_header Referrer-Policy "no-referrer-when-downgrade" always;
-add_header X-XSS-Protection "1; mode=block" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+add_header X-XSS-Protection "0" always;
 add_header X-Frame-Options "SAMEORIGIN" always;
 add_header X-Content-Type-Options "nosniff" always;
 
-# Remove those headers from proxies
+# Remove those headers from HTTP backends to enforce our standard header policy.
 proxy_hide_header Referrer-Policy;
 proxy_hide_header X-XSS-Protection;
 proxy_hide_header X-Frame-Options;
 proxy_hide_header X-Content-Type-Options;
+
+# Apply the same policy to FastCGI backends (PHP sites).
+fastcgi_hide_header Referrer-Policy;
+fastcgi_hide_header X-XSS-Protection;
+fastcgi_hide_header X-Frame-Options;
+fastcgi_hide_header X-Content-Type-Options;

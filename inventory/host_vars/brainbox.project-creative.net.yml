@@ -79,6 +79,7 @@ php_versions:
   - "{{ heimdall_php_version }}"
 
 nginx_base_name: brainbox.project-creative.net
+nginx_default_domain: "{{ nginx_base_name }}"
 
 nginx_php_sites:
   brainbox.project-creative.net:

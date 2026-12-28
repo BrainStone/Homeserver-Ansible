@@ -14,5 +14,8 @@ ssl_dhparam /etc/ssl/nginx/dhparams.pem;
 
 add_header Strict-Transport-Security "max-age=15768000; includeSubDomains" always;
 
-# Remove Strict-Transport-Security header from proxies
+# Remove the Strict-Transport-Security header from HTTP backends to enforce our standard header policy.
 proxy_hide_header Strict-Transport-Security;
+
+# Apply the same policy to FastCGI backends (PHP sites).
+fastcgi_hide_header Strict-Transport-Security;
