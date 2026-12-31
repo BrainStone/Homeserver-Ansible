@@ -353,19 +353,19 @@ archive_name_format: '{fqdn}_backup_{now:%Y-%m-%d_%H:%M:%S}'
 # command-line invocation.
 extra_borg_options:
   # Extra command-line options to pass to "borg init".
-  # init: --extra-option
+  init: --iec
 
   # Extra command-line options to pass to "borg create".
-  # create: --extra-option
+  create: --iec
 
   # Extra command-line options to pass to "borg prune".
-  prune: --list
+  prune: --iec --list
 
   # Extra command-line options to pass to "borg compact".
-  # compact: --extra-option
+  compact: --iec
 
   # Extra command-line options to pass to "borg check".
-  # check: --extra-option
+  check: --iec
 
 {% if borgmatic_prune_keep_within is defined and borgmatic_prune_keep_within | string | length > 0 %}
 # Keep all archives within this time interval. See "skip_actions" for
