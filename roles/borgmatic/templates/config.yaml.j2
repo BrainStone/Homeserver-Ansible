@@ -1142,6 +1142,13 @@ default_actions: true
     # container). Defaults to "mongorestore".
     # mongorestore_command: docker exec mongodb_container mongorestore
 
+{% if borgmatic_mongodb_backup_enabled | bool %}
+mongodb_databases:
+  - name: all
+    hostname: {{ borgmatic_mongodb_hostname | quote }}
+    port: {{ borgmatic_mongodb_bind_port }}
+{% endif %}
+
 # ntfy:
   # The topic to publish to. See https://ntfy.sh/docs/publish/
   # for details.

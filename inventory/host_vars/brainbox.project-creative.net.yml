@@ -97,6 +97,8 @@ borgmatic_password: !vault |
 borgmatic_paths_exclude:
   - /data/share/Server Backup/old_backups
 
+borgmatic_mongodb_backup_enabled: true
+
 borgmatic_compression: zstd,15
 borgmatic_sync_remote_path: borgwarehouse@borg.project-creative.net:./1e6ecdcb/
 

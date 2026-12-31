@@ -89,10 +89,20 @@
 
 - name: Install MongoDB Community Server
   ansible.builtin.apt:
-    name: mongodb-org
+    name:
+      - mongodb-org
+      - mongodb-database-tools
     state: latest
     update_cache: true
   register: mongodb_install_result
+
+- name: Mark MongoDB data files as excluded from Borg backups
+  ansible.builtin.copy:
+    dest: /var/lib/mongodb/.nobackup
+    content: ""
+    owner: mongodb
+    group: mongodb
+    mode: '0644'
 
 - name: Configure MongoDB
   ansible.builtin.template:

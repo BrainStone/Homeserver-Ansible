@@ -12,3 +12,9 @@ startup failures are reported rather than ignored.
 
 The QEMU override changes only the systemd `ExecStart` command. It uses the same `/usr/bin/mongod`, `/etc/mongod.conf`,
 data directory, service user, and MongoDB package as native startup; it does not migrate or replace database files.
+
+The role installs MongoDB Database Tools and places `/var/lib/mongodb/.nobackup` so borgmatic's existing
+`exclude_if_present` setting omits MongoDB's live data files. On Brainbox, borgmatic separately streams a logical dump of
+all MongoDB databases through `mongodump` while Omada remains running. A live dump from the standalone MongoDB instance
+is not guaranteed to be a consistent point-in-time backup; no service is stopped, and a restore has not yet been
+verified against an isolated MongoDB instance.

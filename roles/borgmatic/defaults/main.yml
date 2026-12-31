@@ -7,6 +7,13 @@ borgmatic_version: ''
 # List of directories to exclude
 borgmatic_paths_exclude: []
 
+# Enable a borgmatic MongoDB logical dump
+borgmatic_mongodb_backup_enabled: false
+borgmatic_mongodb_defaults: "{{ lookup('ansible.builtin.file', role_path | dirname ~ '/mongodb/defaults/main.yml') | from_yaml }}"
+borgmatic_mongodb_bind_ip: "{{ mongodb_bind_ip | default(borgmatic_mongodb_defaults.mongodb_bind_ip) }}"
+borgmatic_mongodb_bind_port: "{{ mongodb_bind_port | default(borgmatic_mongodb_defaults.mongodb_bind_port) }}"
+borgmatic_mongodb_hostname: "{{ {'0.0.0.0': '127.0.0.1', '::': '::1'}.get(borgmatic_mongodb_bind_ip, borgmatic_mongodb_bind_ip) }}"
+
 # List of BTRFS mount points to create snapshots from
 borgmatic_btrfs_mountpoints: [ ]
 
